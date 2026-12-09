@@ -193,7 +193,8 @@ that step runs:
 
 The sample pipelines use the Jenkins Pipeline and Git plugins. The Kubernetes
 agent examples also require the Kubernetes plugin. Email steps require the
-Email Extension plugin; Kaniko push requires the Credentials Binding plugin.
+Email Extension plugin; Kaniko push and `injectEnvfile` require the Credentials
+Binding plugin.
 
 ## Configure the checked-in examples
 
@@ -295,9 +296,31 @@ The image name and tag are combined as `nginx:1.27`. The scan writes the same
 | `terraform` | `terraform.init(...)`, `.plan(...)`, `.apply(...)`, `.destroy(...)` | Runs Terraform commands for a directory. |
 | `emailNotification` | `emailNotification('team@example.com')` | Emails the current Jenkins build status. |
 | `trivyNotification` | `trivyNotification(reportPath, 'team@example.com')` | Emails the build status and attaches the report when the build is not successful. |
+| `injectEnvfile` | `injectEnvfile.setupEnv('dev', [api: 'api-file-credential'])` | Copies any number of Jenkins file credentials into `.envs/.dev`. |
 | `HelloWorld` | `HelloWorld('echo hello')` | Executes the supplied shell command through Jenkins `sh`. |
 
 ## Usage examples
+
+### Prepare application environment files
+
+Pass a map from destination filename (without the leading dot) to Jenkins
+**Secret file credential ID**. This supports any number of files:
+
+```groovy
+script {
+    injectEnvfile.setupEnv('dev', [
+        api: 'dev-api-env',
+        db: 'dev-db-env'
+    ])
+}
+```
+
+This binds the credentials for the duration of the step and copies them to
+`.envs/.dev/.api` and `.envs/.dev/.db`. Add or remove map entries for the files
+needed by a pipeline. The environment name and destination filenames may
+contain letters, numbers, underscores, and hyphens. To make the library
+available to all jobs, configure it to load implicitly in Jenkins; otherwise
+add `@Library` to each pipeline.
 
 ### Checkout and build with Maven
 
