@@ -198,9 +198,9 @@ Email Extension plugin; Kaniko push requires the Credentials Binding plugin.
 ## Configure the checked-in examples
 
 The Maven and Trivy examples load `jenkins-shared-library@master`; the
-HelloWorld example loads `dcube-library@master`. Change these annotations to
-the library name and version configured in Jenkins. Alternatively, configure
-the library to load implicitly.
+HelloWorld example loads `Azzrk-shared@master`. Change these annotations to the
+library name and version configured in Jenkins. Alternatively, configure the
+library to load implicitly.
 
 The `HelloWorld` class in this repository imports `org.dcube.IStepExecutor` and
 `org.dcube.ioc.ContextRegistry`. Those types are not included in this repository,
