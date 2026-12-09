@@ -202,10 +202,10 @@ HelloWorld example loads `Azzrk-shared@main`. Change these annotations to the
 library name and version configured in Jenkins. Alternatively, configure the
 library to load implicitly.
 
-The `HelloWorld` class in this repository imports `org.dcube.IStepExecutor` and
-`org.dcube.ioc.ContextRegistry`. Those types are not included in this repository,
-so add their implementations/dependencies before relying on that class in
-Jenkins.
+The `HelloWorld` pipeline step runs the supplied command with Jenkins `sh`
+directly. It does not depend on the separate `src/org/dcube/build/HelloWorld`
+helper, which imports `org.dcube.IStepExecutor` and
+`org.dcube.ioc.ContextRegistry`; those types are not included in this repository.
 
 ## Example pipelines
 
