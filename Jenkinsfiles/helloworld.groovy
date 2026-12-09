@@ -1,4 +1,4 @@
-@Library('Azzrk-shared@master') _
+@Library('Azzrk-shared@main') _
 
 pipeline {
     agent any

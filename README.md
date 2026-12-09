@@ -197,8 +197,8 @@ Email Extension plugin; Kaniko push requires the Credentials Binding plugin.
 
 ## Configure the checked-in examples
 
-The Maven and Trivy examples load `jenkins-shared-library@master`; the
-HelloWorld example loads `Azzrk-shared@master`. Change these annotations to the
+The Maven and Trivy examples load `jenkins-shared-library@main`; the
+HelloWorld example loads `Azzrk-shared@main`. Change these annotations to the
 library name and version configured in Jenkins. Alternatively, configure the
 library to load implicitly.
 
