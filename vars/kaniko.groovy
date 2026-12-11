@@ -40,7 +40,7 @@ def pushFromVault(String imageReference) {
             set +x
             mkdir -p /kaniko/.docker
             trap 'rm -f /kaniko/.docker/config.json' EXIT
-            auth=$(printf '%s' "$REGISTRY_USERNAME:$REGISTRY_PASSWORD" | base64 | tr -d '\\n')
+            auth=$(printf '%s' "$REGISTRY_USERNAME:$REGISTRY_PASSWORD" | base64 | tr -d '\n')
             printf '{"auths":{"%s":{"auth":"%s"}}}' "$KANIKO_AUTH_KEY" "$auth" > /kaniko/.docker/config.json
             /kaniko/executor \
                 --dockerfile="$WORKSPACE/Dockerfile" \

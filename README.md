@@ -186,8 +186,8 @@ that step runs:
 - Git for source checkout
 - Maven for Maven builds and tests
 - Kaniko for image builds and pushes
+- Snyk CLI for dependency and container scans
 - Trivy for image scans
-- HashiCorp Vault plugin for pipeline secret retrieval
 - HashiCorp Vault with the Jenkins HashiCorp Vault plugin for pipeline secrets
 - Checkov for infrastructure-as-code scans
 - Hadolint for Dockerfile linting
@@ -213,11 +213,11 @@ helper, which imports `org.dcube.IStepExecutor` and
 ## Example pipelines
 
 - [`Jenkinsfiles/trivy.groovy`](Jenkinsfiles/trivy.groovy) checks out the
-  pipeline's SCM, builds a Docker image archive with Kaniko, scans it with
-  Trivy, and archives the HTML report. Run or copy this example as the
-  application repository's Jenkinsfile (or change its checkout stage): the
-  checked-out repository must have a `Dockerfile` at its root. It also
-  requires a Kubernetes agent that can run the Kaniko and Trivy containers.
+  pipeline's SCM, scans dependencies with Snyk, builds and pushes the image
+  with Kaniko, scans the published image with Snyk and Trivy, and archives the
+  Trivy HTML report. The checked-out repository must have a root `Dockerfile`;
+  set the `IMAGE_REPOSITORY` build parameter to the registry path without a
+  tag. The pipeline uses the build number as the image tag.
 - [`Jenkinsfiles/mvn.groovy`](Jenkinsfiles/mvn.groovy) checks out a Maven
   project and runs the shared Maven build step on a Kubernetes agent.
 - [`Jenkinsfiles/helloworld.groovy`](Jenkinsfiles/helloworld.groovy) shows
@@ -284,13 +284,41 @@ stage('Scan image') {
 The image name and tag are combined as `nginx:1.27`. The scan writes the same
 `trivy-report.html` report and fails the build on a nonzero Trivy exit code.
 
+## Snyk scanning
+
+The reusable Snyk steps are in `vars/snykScan.groovy`:
+
+```groovy
+snykScan.dependencies()
+snykScan.container('docker.io/my-org/my-app:123')
+```
+
+The dependency scan uses `snyk test --all-projects`; both scan types fail the
+build when high or critical vulnerabilities are found. Container scans use the
+image reference supplied to the step and the checked-out root `Dockerfile`.
+
+The Trivy pipeline example runs Snyk CLI from the `snyk/snyk` container. Configure
+the Jenkins HashiCorp Vault plugin and store these KV v2 secrets:
+
+| Vault path | Keys | Purpose |
+| --- | --- | --- |
+| `secret/jenkins/snyk` | `token` | Snyk API token |
+| `secret/jenkins/registry` | `username`, `password` | Kaniko push and private-registry scans |
+| `secret/jenkins/trivy` | `db_repository` | Existing Trivy setting |
+
+Set `VAULT_ADDR` and `VAULT_CREDENTIALS_ID` in the example for your Jenkins
+environment. `vault-jenkins` is the Jenkins credential used by the Vault
+plugin; registry credentials themselves are fetched from Vault, not Jenkins.
+The image is pushed before its Snyk and Trivy container scans run.
+
 ## Available steps
 
 | Step | Usage | Description |
 | --- | --- | --- |
 | `gitCheckout` | `gitCheckout(url: 'https://example.com/repo.git', branch: 'main')` | Checks out a Git branch. |
 | `maven` | `maven.build()` / `maven.test()` | Runs `mvn clean install -DskipTests` or `mvn test`. |
-| `kaniko` | `kaniko.build()` / `kaniko.push(registry, tag, credentialsId)` | Builds a local image archive or builds and pushes an image. |
+| `kaniko` | `kaniko.build()` / `kaniko.push(registry, tag, credentialsId)` / `kaniko.pushFromVault(image)` | Builds a local archive or pushes an image using Jenkins or Vault credentials. |
+| `snykScan` | `snykScan.dependencies()` / `snykScan.container(image)` | Scans repository dependencies or a registry image for high and critical vulnerabilities. |
 | `trivyScan` | `trivyScan.kaniko()` / `trivyScan.docker(image, tag)` | Scans a Kaniko archive or an existing image. |
 | `checkovScan` | `checkovScan(directory)` | Scans an infrastructure-as-code directory with the bundled Checkov config. |
 | `hadoLint` | `hadoLint()` | Lints `$WORKSPACE/Dockerfile` with the bundled Hadolint config. |
