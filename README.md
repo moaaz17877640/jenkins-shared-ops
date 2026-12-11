@@ -187,6 +187,7 @@ that step runs:
 - Maven for Maven builds and tests
 - Kaniko for image builds and pushes
 - Trivy for image scans
+- HashiCorp Vault plugin for pipeline secret retrieval
 - HashiCorp Vault with the Jenkins HashiCorp Vault plugin for pipeline secrets
 - Checkov for infrastructure-as-code scans
 - Hadolint for Dockerfile linting
@@ -298,6 +299,7 @@ The image name and tag are combined as `nginx:1.27`. The scan writes the same
 | `emailNotification` | `emailNotification('team@example.com')` | Emails the current Jenkins build status. |
 | `trivyNotification` | `trivyNotification(reportPath, 'team@example.com')` | Emails the build status and attaches the report when the build is not successful. |
 | `injectEnvfile` | `injectEnvfile.setupEnv('dev', [api: 'api-file-credential'])` | Copies any number of Jenkins file credentials into `.envs/.dev`. |
+| `vault` | `vault.withSecrets(vaultUrl: ..., credentialsId: ..., secrets: [...]) { ... }` | Fetches Vault secrets into environment variables inside a pipeline block. |
 | `HelloWorld` | `HelloWorld('echo hello')` | Executes the supplied shell command through Jenkins `sh`. |
 
 ## Usage examples
@@ -322,6 +324,32 @@ needed by a pipeline. The environment name and destination filenames may
 contain letters, numbers, underscores, and hyphens. To make the library
 available to all jobs, configure it to load implicitly in Jenkins; otherwise
 add `@Library` to each pipeline.
+
+### Fetch secrets from HashiCorp Vault
+
+Install and configure the Jenkins HashiCorp Vault plugin, then provide it with
+a Jenkins credential that can authenticate to Vault. The credential may use a
+Vault token or another supported authentication method:
+
+```groovy
+vault.withSecrets(
+    vaultUrl: 'http://vault:8200',
+    credentialsId: 'vault-jenkins',
+    engineVersion: 2,
+    secrets: [[
+        path: 'secret/jenkins/trivy',
+        secretValues: [[
+            envVar: 'TRIVY_DB_REPOSITORY',
+            vaultKey: 'db_repository'
+        ]]
+    ]]
+) {
+    sh 'test -n "$TRIVY_DB_REPOSITORY"'
+}
+```
+
+The secret is available only inside the block. Keep secret values in
+environment variables and avoid writing them to workspace files or build logs.
 
 ### Checkout and build with Maven
 

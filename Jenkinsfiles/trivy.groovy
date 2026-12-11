@@ -26,7 +26,7 @@ pipeline {
     environment {
         VAULT_ADDR = 'http://vault:8200'
         VAULT_CREDENTIALS_ID = 'vault-jenkins'
-        TRIVY_VAULT_SECRET_PATH = 'secret/data/jenkins/trivy'
+        TRIVY_VAULT_SECRET_PATH = 'secret/jenkins/trivy'
     }
 
     stages {
@@ -35,7 +35,16 @@ pipeline {
                 checkout scm
             }
         }
-        stage('Load Vault credentials') {
+        stage('Build image archive') {
+            steps {
+                container('kaniko') {
+                    script {
+                        kaniko.build()
+                    }
+                }
+            }
+        }
+        stage('Scan image archive') {
             steps {
                 script {
                     vault.withSecrets(
@@ -50,25 +59,9 @@ pipeline {
                             ]]
                         ]]
                     ) {
-                        sh 'test -n "$TRIVY_DB_REPOSITORY"'
-                    }
-                }
-            }
-        }
-        stage('Build image archive') {
-            steps {
-                container('kaniko') {
-                    script {
-                        kaniko.build()
-                    }
-                }
-            }
-        }
-        stage('Scan image archive') {
-            steps {
-                container('trivy') {
-                    script {
-                        trivyScan.kaniko()
+                        container('trivy') {
+                            trivyScan.kaniko()
+                        }
                     }
                 }
             }
