@@ -23,11 +23,36 @@ pipeline {
             '''
         }
     }
+    environment {
+        VAULT_ADDR = 'http://vault:8200'
+        VAULT_CREDENTIALS_ID = 'vault-jenkins'
+        TRIVY_VAULT_SECRET_PATH = 'secret/data/jenkins/trivy'
+    }
 
     stages {
         stage('Checkout') {
             steps {
                 checkout scm
+            }
+        }
+        stage('Load Vault credentials') {
+            steps {
+                script {
+                    vault.withSecrets(
+                        vaultUrl: env.VAULT_ADDR,
+                        credentialsId: env.VAULT_CREDENTIALS_ID,
+                        engineVersion: 2,
+                        secrets: [[
+                            path: env.TRIVY_VAULT_SECRET_PATH,
+                            secretValues: [[
+                                envVar: 'TRIVY_DB_REPOSITORY',
+                                vaultKey: 'db_repository'
+                            ]]
+                        ]]
+                    ) {
+                        sh 'test -n "$TRIVY_DB_REPOSITORY"'
+                    }
+                }
             }
         }
         stage('Build image archive') {

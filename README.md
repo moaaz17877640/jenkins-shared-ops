@@ -187,6 +187,7 @@ that step runs:
 - Maven for Maven builds and tests
 - Kaniko for image builds and pushes
 - Trivy for image scans
+- HashiCorp Vault with the Jenkins HashiCorp Vault plugin for pipeline secrets
 - Checkov for infrastructure-as-code scans
 - Hadolint for Dockerfile linting
 - Terraform and TFLint for Terraform workflows
