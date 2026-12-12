@@ -31,13 +31,23 @@ def kaniko() {
 def docker(String imageName, String imageTag) {
     setupTrivyFiles()
 
-    def command = "trivy image --config ${WORKSPACE}/trivy.yml --template '@${WORKSPACE}/html.tpl' -o ${WORKSPACE}/trivy-report.html ${imageName}:${imageTag}"
-    def exitCode = runTrivyCommand(command)
+    withEnv(["TRIVY_IMAGE_REFERENCE=${imageName}:${imageTag}"]) {
+        def exitCode = sh(
+            script: '''
+                trivy image \
+                    --config "$WORKSPACE/trivy.yml" \
+                    --template "@$WORKSPACE/html.tpl" \
+                    -o "$WORKSPACE/trivy-report.html" \
+                    "$TRIVY_IMAGE_REFERENCE"
+            ''',
+            returnStatus: true
+        )
 
-    if (exitCode != 0) {
-        error "Trivy scan failed for Docker image ${imageName}:${imageTag} with exit code ${exitCode}"
+        if (exitCode != 0) {
+            error "Trivy scan failed for Docker image ${imageName}:${imageTag} with exit code ${exitCode}"
+        }
+
+        echo "Trivy scan completed successfully for Docker image ${imageName}:${imageTag}."
+        return exitCode
     }
-
-    echo "Trivy scan completed successfully for Docker image ${imageName}:${imageTag}."
-    return exitCode
 }

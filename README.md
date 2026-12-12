@@ -186,7 +186,9 @@ that step runs:
 - Git for source checkout
 - Maven for Maven builds and tests
 - Kaniko for image builds and pushes
+- Snyk CLI for dependency and container scans
 - Trivy for image scans
+- HashiCorp Vault with the Jenkins HashiCorp Vault plugin for pipeline secrets
 - Checkov for infrastructure-as-code scans
 - Hadolint for Dockerfile linting
 - Terraform and TFLint for Terraform workflows
@@ -211,11 +213,11 @@ helper, which imports `org.dcube.IStepExecutor` and
 ## Example pipelines
 
 - [`Jenkinsfiles/trivy.groovy`](Jenkinsfiles/trivy.groovy) checks out the
-  pipeline's SCM, builds a Docker image archive with Kaniko, scans it with
-  Trivy, and archives the HTML report. Run or copy this example as the
-  application repository's Jenkinsfile (or change its checkout stage): the
-  checked-out repository must have a `Dockerfile` at its root. It also
-  requires a Kubernetes agent that can run the Kaniko and Trivy containers.
+  pipeline's SCM, scans dependencies with Snyk, builds and pushes the image
+  with Kaniko, scans the published image with Snyk and Trivy, and archives the
+  Trivy HTML report. The checked-out repository must have a root `Dockerfile`;
+  set the `IMAGE_REPOSITORY` build parameter to the registry path without a
+  tag. The pipeline uses the build number as the image tag.
 - [`Jenkinsfiles/mvn.groovy`](Jenkinsfiles/mvn.groovy) checks out a Maven
   project and runs the shared Maven build step on a Kubernetes agent.
 - [`Jenkinsfiles/helloworld.groovy`](Jenkinsfiles/helloworld.groovy) shows
@@ -282,13 +284,41 @@ stage('Scan image') {
 The image name and tag are combined as `nginx:1.27`. The scan writes the same
 `trivy-report.html` report and fails the build on a nonzero Trivy exit code.
 
+## Snyk scanning
+
+The reusable Snyk steps are in `vars/snykScan.groovy`:
+
+```groovy
+snykScan.dependencies()
+snykScan.container('docker.io/my-org/my-app:123')
+```
+
+The dependency scan uses `snyk test --all-projects`; both scan types fail the
+build when high or critical vulnerabilities are found. Container scans use the
+image reference supplied to the step and the checked-out root `Dockerfile`.
+
+The Trivy pipeline example runs Snyk CLI from the `snyk/snyk` container. Configure
+the Jenkins HashiCorp Vault plugin and store these KV v2 secrets:
+
+| Vault path | Keys | Purpose |
+| --- | --- | --- |
+| `secret/jenkins/snyk` | `token` | Snyk API token |
+| `secret/jenkins/registry` | `username`, `password` | Kaniko push and private-registry scans |
+| `secret/jenkins/trivy` | `db_repository` | Existing Trivy setting |
+
+Set `VAULT_ADDR` and `VAULT_CREDENTIALS_ID` in the example for your Jenkins
+environment. `vault-jenkins` is the Jenkins credential used by the Vault
+plugin; registry credentials themselves are fetched from Vault, not Jenkins.
+The image is pushed before its Snyk and Trivy container scans run.
+
 ## Available steps
 
 | Step | Usage | Description |
 | --- | --- | --- |
 | `gitCheckout` | `gitCheckout(url: 'https://example.com/repo.git', branch: 'main')` | Checks out a Git branch. |
 | `maven` | `maven.build()` / `maven.test()` | Runs `mvn clean install -DskipTests` or `mvn test`. |
-| `kaniko` | `kaniko.build()` / `kaniko.push(registry, tag, credentialsId)` | Builds a local image archive or builds and pushes an image. |
+| `kaniko` | `kaniko.build()` / `kaniko.push(registry, tag, credentialsId)` / `kaniko.pushFromVault(image)` | Builds a local archive or pushes an image using Jenkins or Vault credentials. |
+| `snykScan` | `snykScan.dependencies()` / `snykScan.container(image)` | Scans repository dependencies or a registry image for high and critical vulnerabilities. |
 | `trivyScan` | `trivyScan.kaniko()` / `trivyScan.docker(image, tag)` | Scans a Kaniko archive or an existing image. |
 | `checkovScan` | `checkovScan(directory)` | Scans an infrastructure-as-code directory with the bundled Checkov config. |
 | `hadoLint` | `hadoLint()` | Lints `$WORKSPACE/Dockerfile` with the bundled Hadolint config. |
@@ -297,6 +327,7 @@ The image name and tag are combined as `nginx:1.27`. The scan writes the same
 | `emailNotification` | `emailNotification('team@example.com')` | Emails the current Jenkins build status. |
 | `trivyNotification` | `trivyNotification(reportPath, 'team@example.com')` | Emails the build status and attaches the report when the build is not successful. |
 | `injectEnvfile` | `injectEnvfile.setupEnv('dev', [api: 'api-file-credential'])` | Copies any number of Jenkins file credentials into `.envs/.dev`. |
+| `vault` | `vault.withSecrets(vaultUrl: ..., credentialsId: ..., secrets: [...]) { ... }` | Fetches Vault secrets into environment variables inside a pipeline block. |
 | `HelloWorld` | `HelloWorld('echo hello')` | Executes the supplied shell command through Jenkins `sh`. |
 
 ## Usage examples
@@ -321,6 +352,65 @@ needed by a pipeline. The environment name and destination filenames may
 contain letters, numbers, underscores, and hyphens. To make the library
 available to all jobs, configure it to load implicitly in Jenkins; otherwise
 add `@Library` to each pipeline.
+
+### Fetch secrets from HashiCorp Vault
+
+Install and configure the Jenkins HashiCorp Vault plugin, then provide it with
+a Jenkins credential that can authenticate to Vault. The credential may use a
+Vault token or another supported authentication method:
+
+```groovy
+vault.withSecrets(
+    vaultUrl: 'http://vault:8200',
+    credentialsId: 'vault-jenkins',
+    engineVersion: 2,
+    secrets: [[
+        path: 'secret/jenkins/trivy',
+        secretValues: [[
+            envVar: 'TRIVY_DB_REPOSITORY',
+            vaultKey: 'db_repository'
+        ]]
+    ]]
+) {
+    sh 'test -n "$TRIVY_DB_REPOSITORY"'
+}
+```
+
+The secret is available only inside the block. Keep secret values in
+environment variables and avoid writing them to workspace files or build logs.
+
+### Read a file, convert it to JSON, and store it in Vault
+
+`vault.withSecrets` reads secrets from Vault; it does not write them. To store
+workspace file contents, wrap the text in a JSON object, serialize it, and use
+the Vault CLI with a KV v2 mount. This works for text files regardless of their
+extension. The example expects the Vault CLI installed on a Unix agent and a
+Jenkins **Secret text** credential containing a Vault token:
+
+```groovy
+import groovy.json.JsonOutput
+
+def fileName = 'config.txt'
+def fileContents = readFile(file: fileName)
+def payload = [fileName: fileName, content: fileContents]
+writeFile file: '.vault-payload.json', text: JsonOutput.toJson(payload)
+try {
+    withCredentials([string(credentialsId: 'vault-token', variable: 'VAULT_TOKEN')]) {
+        sh 'vault kv put -mount=secret jenkins/my-app @.vault-payload.json'
+    }
+} finally {
+    sh 'rm -f .vault-payload.json'
+}
+```
+
+Set `VAULT_ADDR` in the Jenkins agent environment. The command writes the
+`fileName` and `content` fields to `secret/jenkins/my-app` (with `secret` as
+the KV v2 mount). `JsonOutput` escapes quotes and newlines in the file content.
+For a binary file, read it with `readFile(file: 'artifact.bin', encoding:
+'Base64')` and store that value with an encoding marker such as
+`contentEncoding: 'base64'`. Use a narrowly scoped Vault token, and do not
+archive or print the temporary payload file; it contains the file's contents
+while the command runs.
 
 ### Checkout and build with Maven
 
