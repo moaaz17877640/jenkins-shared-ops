@@ -406,11 +406,10 @@ try {
 Set `VAULT_ADDR` in the Jenkins agent environment. The command writes the
 `fileName` and `content` fields to `secret/jenkins/my-app` (with `secret` as
 the KV v2 mount). `JsonOutput` escapes quotes and newlines in the file content.
-For a binary file, read it with `readFile(file: 'artifact.bin', encoding:
-'Base64')` and store that value with an encoding marker such as
-`contentEncoding: 'base64'`. Use a narrowly scoped Vault token, and do not
-archive or print the temporary payload file; it contains the file's contents
-while the command runs.
+For a binary file, use `readFile` with `encoding: 'Base64'` and include
+`contentEncoding: 'base64'` in the payload to identify the encoded content. Use
+a narrowly scoped Vault token, and do not archive or print the temporary
+payload file; it contains the file's contents while the command runs.
 
 ### Checkout and build with Maven
 
