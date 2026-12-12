@@ -1,5 +1,4 @@
-name: Validate
-
+name: Validate syntax
 on:
   push:
   pull_request:
