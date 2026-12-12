@@ -223,6 +223,12 @@ helper, which imports `org.dcube.IStepExecutor` and
 - [`Jenkinsfiles/helloworld.groovy`](Jenkinsfiles/helloworld.groovy) shows
   calling the `HelloWorld` step.
 
+## GitHub Actions validation
+
+The `.github/workflows/validate.yml` workflow runs on pushes and pull requests.
+It checks the syntax of JSON files and parses Groovy syntax in the Jenkinsfiles
+and shared-library source files.
+
 ## Trivy image scanning
 
 The reusable Trivy steps are in `vars/trivyScan.groovy`. Both create
