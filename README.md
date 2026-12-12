@@ -379,6 +379,39 @@ vault.withSecrets(
 The secret is available only inside the block. Keep secret values in
 environment variables and avoid writing them to workspace files or build logs.
 
+### Read a file, convert it to JSON, and store it in Vault
+
+`vault.withSecrets` reads secrets from Vault; it does not write them. To store
+workspace file contents, wrap the text in a JSON object, serialize it, and use
+the Vault CLI with a KV v2 mount. This works for text files regardless of their
+extension. The example expects the Vault CLI installed on a Unix agent and a
+Jenkins **Secret text** credential containing a Vault token:
+
+```groovy
+import groovy.json.JsonOutput
+
+def fileName = 'config.txt'
+def fileContents = readFile(file: fileName)
+def payload = [fileName: fileName, content: fileContents]
+writeFile file: '.vault-payload.json', text: JsonOutput.toJson(payload)
+try {
+    withCredentials([string(credentialsId: 'vault-token', variable: 'VAULT_TOKEN')]) {
+        sh 'vault kv put -mount=secret jenkins/my-app @.vault-payload.json'
+    }
+} finally {
+    sh 'rm -f .vault-payload.json'
+}
+```
+
+Set `VAULT_ADDR` in the Jenkins agent environment. The command writes the
+`fileName` and `content` fields to `secret/jenkins/my-app` (with `secret` as
+the KV v2 mount). `JsonOutput` escapes quotes and newlines in the file content.
+For a binary file, read it with `readFile(file: 'artifact.bin', encoding:
+'Base64')` and store that value with an encoding marker such as
+`contentEncoding: 'base64'`. Use a narrowly scoped Vault token, and do not
+archive or print the temporary payload file; it contains the file's contents
+while the command runs.
+
 ### Checkout and build with Maven
 
 ```groovy
